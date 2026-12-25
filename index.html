@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quem sou eu?</title>
+<meta name="description" content="Jogo em família: celular na testa, perguntas de sim ou não e descubra quem você é.">
+<meta property="og:title" content="Quem sou eu?">
+<meta property="og:description" content="Jogo em família: celular na testa, perguntas de sim ou não.">
+<meta name="theme-color" content="#1f1a3d">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='12' fill='%23ffd23f'/><text x='50' y='78' font-size='78' font-weight='900' text-anchor='middle' font-family='sans-serif' fill='%231f1a3d'>?</text></svg>">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  :root { --tinta: #1f1a3d; --cor: #ffd23f; }
+  body { background: var(--tinta); color: #fff; font: 600 1.1rem/1.4 system-ui, sans-serif; }
+  [hidden] { display: none !important; }
+  section {
+    min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 1.25rem; text-align: center;
+    padding: max(1.25rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  }
+  h1, h2 { font-weight: 900; line-height: 1.05; letter-spacing: -.02em; text-wrap: balance; }
+  h1 { background: var(--cor); color: var(--tinta); font-size: clamp(2.4rem, 12vw, 4rem); padding: 1.6rem 1.8rem; transform: rotate(-3deg); }
+  h2 { font-size: 2rem; }
+  p { max-width: 32ch; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 14px; min-height: 56px; padding: .8rem 1.4rem; touch-action: manipulation; }
+  button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+  button:disabled { opacity: .45; cursor: default; }
+  #temas { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; width: min(100%, 26rem); }
+  #temas button { background: transparent; color: #fff; border: 3px solid var(--cor); }
+  #temas button[aria-pressed=true] { background: var(--cor); color: var(--tinta); }
+  #temas button[aria-pressed=true]::before { content: '✓ '; }
+  #temas button:last-child { grid-column: 1 / -1; }
+  .principal { background: #fff; color: var(--tinta); font-weight: 900; font-size: 1.25rem; width: min(100%, 26rem); }
+  .discreto { background: transparent; color: #fff; text-decoration: underline; }
+  #conta { font-size: 45vmin; font-weight: 900; line-height: 1; }
+  #carta { background: var(--cor); color: var(--tinta); justify-content: space-between; }
+  #carta .meio { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: .8rem; }
+  /* --n = letras da maior palavra: o nome ocupa a tela sem quebrar palavra */
+  #nome { font-size: min(20vh, calc(135vw / var(--n))); }
+  #dica { max-width: none; font-size: 1.25rem; }
+  .acoes { display: flex; gap: .8rem; width: min(100%, 34rem); }
+  .acoes button { flex: 1; background: var(--tinta); color: #fff; }
+  .acoes button:last-child { background: transparent; color: var(--tinta); border: 3px solid var(--tinta); }
+  #carta button:focus-visible { outline-color: var(--tinta); }
+</style>
+</head>
+<body>
+<section id="inicio">
+  <h1>Quem sou eu?</h1>
+  <p>Escolha um tema ou misture vários.</p>
+  <div id="temas"></div>
+  <button class="principal" id="jogar">Jogar</button>
+  <p>Celular na testa, tela virada para a família. Faça perguntas de sim ou não até descobrir quem você é.</p>
+</section>
+
+<section id="contagem" hidden>
+  <h2>Celular na testa!</h2>
+  <div id="conta" aria-live="assertive"></div>
+  <p>Não vale olhar a tela.</p>
+</section>
+
+<section id="carta" hidden>
+  <p id="tema"></p>
+  <div class="meio"><h2 id="nome"></h2><p id="dica"></p></div>
+  <div class="acoes"><button id="acertou">Acertou!</button><button id="trocar">Trocar</button></div>
+</section>
+
+<section id="fim" hidden>
+  <p>Você era</p>
+  <h1 id="era"></h1>
+  <p>Passe o celular para a próxima pessoa.</p>
+  <button class="principal" id="proximo">Próxima pessoa</button>
+  <button class="discreto" id="voltar">Mudar os temas</button>
+</section>
+
+<script src="personagens.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let usados = new Set();
+try { usados = new Set(JSON.parse(localStorage.usados)); } catch {}
+const escolhidos = new Set(Object.keys(TEMAS));
+
+function mostrar(id) {
+  document.querySelectorAll('section').forEach(s => s.hidden = s.id !== id);
+  scrollTo(0, 0);
+}
+
+for (const [id, t] of Object.entries(TEMAS)) {
+  const b = document.createElement('button');
+  b.textContent = t.nome;
+  b.style.setProperty('--cor', t.cor);
+  b.setAttribute('aria-pressed', true);
+  b.onclick = () => {
+    if (!escolhidos.delete(id)) escolhidos.add(id);
+    b.setAttribute('aria-pressed', escolhidos.has(id));
+    $('jogar').disabled = !escolhidos.size;
+  };
+  $('temas').append(b);
+}
+
+function novaCarta() {
+  const p = sortear([...escolhidos], usados);
+  try { localStorage.usados = JSON.stringify([...usados]); } catch {}
+  document.documentElement.style.setProperty('--cor', TEMAS[p.tema].cor);
+  $('tema').textContent = TEMAS[p.tema].nome;
+  $('nome').textContent = $('era').textContent = p.nome;
+  $('nome').style.setProperty('--n', Math.max(6, ...p.nome.split(' ').map(s => s.length)));
+  $('dica').textContent = p.dica;
+  mostrar('carta');
+}
+
+function contar() {
+  // Sem isto o celular apaga a tela no meio das perguntas.
+  navigator.wakeLock?.request('screen').catch(() => {});
+  mostrar('contagem');
+  let n = 3;
+  $('conta').textContent = n;
+  const relogio = setInterval(() => {
+    if (--n) return $('conta').textContent = n;
+    clearInterval(relogio);
+    novaCarta();
+  }, 1000);
+}
+
+$('jogar').onclick = $('proximo').onclick = contar;
+$('trocar').onclick = novaCarta;
+$('acertou').onclick = () => mostrar('fim');
+$('voltar').onclick = () => mostrar('inicio');
+</script>
+</body>
+</html>
