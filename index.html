@@ -43,6 +43,12 @@
   .acoes { display: flex; gap: .8rem; width: min(100%, 34rem); }
   .acoes button { flex: 1; background: var(--tinta); color: #fff; }
   .acoes button:last-child { background: transparent; color: var(--tinta); border: 3px solid var(--tinta); }
+  #jogadores { width: min(100%, 26rem); min-height: 56px; padding: .8rem 1rem; border: 3px solid #fff; border-radius: 14px; font: inherit; }
+  #quem { display: grid; gap: .7rem; width: min(100%, 26rem); }
+  #quem button { background: transparent; color: #fff; border: 3px solid #fff; overflow-wrap: anywhere; }
+  #outros { list-style: none; padding: 0; display: grid; gap: .7rem; width: min(100%, 26rem); }
+  #outros li { background: var(--cor); color: var(--tinta); border-radius: 14px; padding: .7rem 1rem; overflow-wrap: anywhere; }
+  #outros strong { display: block; font-size: 1.6rem; font-weight: 900; line-height: 1.15; }
   #carta button:focus-visible { outline-color: var(--tinta); }
 </style>
 </head>
@@ -52,6 +58,7 @@
   <p>Escolha um tema ou misture vários.</p>
   <div id="temas"></div>
   <button class="principal" id="jogar">Jogar</button>
+  <button class="discreto" id="abrirSala">Cada um no seu celular</button>
   <p>Celular na testa, tela virada para a família. Faça perguntas de sim ou não até descobrir quem você é.</p>
 </section>
 
@@ -75,7 +82,35 @@
   <button class="discreto" id="voltar">Mudar os temas</button>
 </section>
 
-<script src="personagens.js"></script>
+<section id="criar" hidden>
+  <h2>Cada um no seu celular</h2>
+  <label for="jogadores">Quem vai jogar? Separe os nomes com vírgula.</label>
+  <input id="jogadores" autocomplete="off" placeholder="Ana, João, Vó">
+  <p id="erro" role="alert"></p>
+  <button class="principal" id="criarSala">Criar sala</button>
+  <button class="discreto" data-inicio>Voltar</button>
+</section>
+
+<section id="entrar" hidden>
+  <h2>Quem é você?</h2>
+  <div id="quem"></div>
+  <button class="principal" id="convidar">Mandar o link para a família</button>
+  <p id="aviso" role="status"></p>
+  <button class="discreto" data-inicio>Sair da sala</button>
+</section>
+
+<section id="rodada" hidden>
+  <h2 id="numero"></h2>
+  <p id="voce"></p>
+  <ul id="outros"></ul>
+  <button class="discreto" id="revelar">Ver quem eu sou</button>
+  <button class="principal" id="avancar">Próxima rodada</button>
+  <p>Todos precisam estar na mesma rodada.</p>
+  <button class="discreto" id="recuar">Rodada anterior</button>
+  <button class="discreto" id="trocarNome">Trocar de jogador</button>
+</section>
+
+<script src="personagens.js?v=2"></script>
 <script>
 const $ = id => document.getElementById(id);
 let usados = new Set();
@@ -95,7 +130,7 @@ for (const [id, t] of Object.entries(TEMAS)) {
   b.onclick = () => {
     if (!escolhidos.delete(id)) escolhidos.add(id);
     b.setAttribute('aria-pressed', escolhidos.has(id));
-    $('jogar').disabled = !escolhidos.size;
+    $('jogar').disabled = $('abrirSala').disabled = !escolhidos.size;
   };
   $('temas').append(b);
 }
@@ -111,9 +146,13 @@ function novaCarta() {
   mostrar('carta');
 }
 
-function contar() {
-  // Sem isto o celular apaga a tela no meio das perguntas.
+// Sem isto o celular apaga a tela no meio das perguntas.
+function manterTelaAcesa() {
   navigator.wakeLock?.request('screen').catch(() => {});
+}
+
+function contar() {
+  manterTelaAcesa();
   mostrar('contagem');
   let n = 3;
   $('conta').textContent = n;
@@ -128,6 +167,81 @@ $('jogar').onclick = $('proximo').onclick = contar;
 $('trocar').onclick = novaCarta;
 $('acertou').onclick = () => mostrar('fim');
 $('voltar').onclick = () => mostrar('inicio');
+
+// Sala: o link leva a semente, os temas e os nomes; cada celular refaz o mesmo sorteio.
+let sala;
+
+function lerSala() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const temas = (q.get('temas') || '').split(',').filter(t => Object.hasOwn(TEMAS, t));
+  const nomes = q.getAll('nome').slice(0, 20);
+  sala = null;
+  if (!q.get('sala') || !temas.length || nomes.length < 2) return mostrar('inicio');
+  sala = { semente: Number(q.get('sala')), temas, nomes, eu: null, rodada: 1 };
+  try {
+    const salvo = JSON.parse(localStorage.sala);
+    if (salvo.hash === location.hash && salvo.eu in nomes) Object.assign(sala, { eu: salvo.eu, rodada: salvo.rodada });
+  } catch {}
+  $('aviso').textContent = '';
+  $('quem').replaceChildren(...nomes.map((nome, i) => {
+    const b = document.createElement('button');
+    b.textContent = nome;
+    b.onclick = () => { sala.eu = i; mostrarRodada(); };
+    return b;
+  }));
+  sala.eu === null ? mostrar('entrar') : mostrarRodada();
+}
+
+function mostrarRodada() {
+  manterTelaAcesa();
+  try { localStorage.sala = JSON.stringify({ hash: location.hash, eu: sala.eu, rodada: sala.rodada }); } catch {}
+  const cartas = rodadaDaSala(sala.semente, sala.temas, sala.nomes.length, sala.rodada);
+  $('numero').textContent = `Rodada ${sala.rodada}`;
+  $('voce').textContent = `${sala.nomes[sala.eu]}, quem é você? Pergunte à família.`;
+  $('outros').replaceChildren(...cartas.flatMap((p, i) => {
+    if (i === sala.eu) return [];
+    const li = document.createElement('li');
+    const nome = document.createElement('strong');
+    li.style.setProperty('--cor', TEMAS[p.tema].cor);
+    nome.textContent = p.nome;
+    li.append(`${sala.nomes[i]} é`, nome, p.dica);
+    return li;
+  }));
+  $('revelar').hidden = false;
+  $('revelar').onclick = () => {
+    $('voce').textContent = `Você é ${cartas[sala.eu].nome}!`;
+    $('revelar').hidden = true;
+    scrollTo(0, 0);
+  };
+  $('recuar').hidden = sala.rodada === 1;
+  mostrar('rodada');
+}
+
+$('abrirSala').onclick = () => { $('erro').textContent = ''; mostrar('criar'); };
+$('criarSala').onclick = () => {
+  const nomes = [...new Set($('jogadores').value.split(',').map(n => n.trim()).filter(Boolean))];
+  if (nomes.length < 2 || nomes.length > 20) return $('erro').textContent = 'Escreva de 2 a 20 nomes diferentes.';
+  const q = new URLSearchParams({ sala: Math.floor(Math.random() * 2 ** 32), temas: [...escolhidos] });
+  nomes.forEach(n => q.append('nome', n));
+  location.hash = q;
+};
+$('convidar').onclick = async () => {
+  try {
+    if (navigator.share) return await navigator.share({ title: 'Quem sou eu?', url: location.href });
+    await navigator.clipboard.writeText(location.href);
+    $('aviso').textContent = 'Link copiado. Cole no grupo da família.';
+  } catch (e) {
+    if (e.name !== 'AbortError') $('aviso').textContent = 'Copie o endereço da página e mande para a família.';
+  }
+};
+$('avancar').onclick = () => { sala.rodada++; mostrarRodada(); };
+$('recuar').onclick = () => { sala.rodada--; mostrarRodada(); };
+$('trocarNome').onclick = () => mostrar('entrar');
+document.querySelectorAll('[data-inicio]').forEach(b => b.onclick = () => {
+  if (location.hash) location.hash = ''; else mostrar('inicio');
+});
+addEventListener('hashchange', lerSala);
+lerSala();
 </script>
 </body>
 </html>

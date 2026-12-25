@@ -311,4 +311,21 @@ function sortear(temas, usados) {
   return p;
 }
 
-if (typeof module !== 'undefined') module.exports = { TEMAS, sortear };
+// Mesma semente = mesmo sorteio em todos os celulares, sem precisar de servidor.
+function rodadaDaSala(semente, temas, quantos, rodada) {
+  const lista = temas.flatMap(t => TEMAS[t].lista);
+  let s = semente >>> 0;
+  const acaso = () => { // mulberry32
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+  for (let i = lista.length - 1; i > 0; i--) {
+    const j = Math.floor(acaso() * (i + 1));
+    [lista[i], lista[j]] = [lista[j], lista[i]];
+  }
+  return Array.from({ length: quantos }, (_, i) => lista[((rodada - 1) * quantos + i) % lista.length]);
+}
+
+if (typeof module !== 'undefined') module.exports = { TEMAS, sortear, rodadaDaSala };
