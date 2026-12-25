@@ -37,7 +37,8 @@
   #carta { background: var(--cor); color: var(--tinta); justify-content: space-between; }
   #carta .meio { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: .8rem; }
   /* --n = letras da maior palavra: o nome ocupa a tela sem quebrar palavra */
-  #nome { font-size: min(20vh, calc(135vw / var(--n))); }
+  #nome { font-size: min(16vh, calc(135vw / var(--n))); }
+  #era { font-size: min(3.5rem, calc(105vw / var(--n))); }
   #dica { max-width: none; font-size: 1.25rem; }
   .acoes { display: flex; gap: .8rem; width: min(100%, 34rem); }
   .acoes button { flex: 1; background: var(--tinta); color: #fff; }
@@ -105,7 +106,7 @@ function novaCarta() {
   document.documentElement.style.setProperty('--cor', TEMAS[p.tema].cor);
   $('tema').textContent = TEMAS[p.tema].nome;
   $('nome').textContent = $('era').textContent = p.nome;
-  $('nome').style.setProperty('--n', Math.max(6, ...p.nome.split(' ').map(s => s.length)));
+  document.documentElement.style.setProperty('--n', Math.max(6, ...p.nome.split(' ').map(s => s.length)));
   $('dica').textContent = p.dica;
   mostrar('carta');
 }
